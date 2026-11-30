@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "LSM6DS3.h"
 #include "Wire.h"
+#include <bluefruit.h>
 
 LSM6DS3 imu(I2C_MODE, 0x6A);     // IMU on the internal I2C bus, address 0x6A
 
