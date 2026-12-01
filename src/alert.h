@@ -8,4 +8,5 @@ void alertTrigger(uint8_t conf);     // detector calls this when it fires
 void alertCancel();                  // wearer cancels during the cancel window
 void alertUpdate();                  // call every loop(), never blocks
 void alertSetBattery(uint8_t pct);   // 0-100, or 0xFF if unknown
+void alertRequestCancel();   // safe to call from the BLE callback
 AlertState alertState();

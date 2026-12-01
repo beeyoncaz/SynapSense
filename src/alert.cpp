@@ -25,9 +25,13 @@ static uint8_t battery = 0xFF;
 
 static void led(bool on) { digitalWrite(ALERT_LED, on ? LOW : HIGH); } // active LOW
 
+static volatile bool cancelRequested = false;
+void alertRequestCancel() { cancelRequested = true; }
+
 void alertInit() {
-  pinMode(ALERT_LED, OUTPUT);
-  led(false);
+    pinMode(ALERT_LED, OUTPUT);
+    led(false);
+    bleSetCancelCallback(alertRequestCancel);
 }
 
 void alertSetBattery(uint8_t pct) { battery = pct; }
@@ -52,31 +56,35 @@ void alertCancel() {
 }
 
 void alertUpdate() {
-  uint32_t now = millis();
+    if (cancelRequested) {
+        cancelRequested = false;
+        alertCancel();        // does nothing unless we are in the ACTIVE state
+    }
+    uint32_t now = millis();
 
-  switch (state) {
-    case ALERT_IDLE:
-      break;
+    switch (state) {
+        case ALERT_IDLE:
+        break;
 
-    case ALERT_ACTIVE:
-      led(((now - stateStart) / 100) % 2 == 0);        // fast blink
-      if (now - stateStart >= CANCEL_WINDOW_MS) {       // not cancelled: confirm
-        sendEvent(now, pendingConf, battery, EVT_SEIZURE);
-        Serial.println("ALERT: event sent");
-        confirmed = true;
-        state = ALERT_COOLDOWN;
-        cooldownLen = COOLDOWN_MS;
-        stateStart = now;
-      }
-      break;
+        case ALERT_ACTIVE:
+        led(((now - stateStart) / 100) % 2 == 0);        // fast blink
+        if (now - stateStart >= CANCEL_WINDOW_MS) {       // not cancelled: confirm
+            sendEvent(now, pendingConf, battery, EVT_SEIZURE);
+            Serial.println("ALERT: event sent");
+            confirmed = true;
+            state = ALERT_COOLDOWN;
+            cooldownLen = COOLDOWN_MS;
+            stateStart = now;
+        }
+        break;
 
-    case ALERT_COOLDOWN:
-      led(confirmed && (now - stateStart) < CONFIRM_LED_MS);   // solid, then off
-      if (now - stateStart >= cooldownLen) {
-        led(false);
-        state = ALERT_IDLE;
-        Serial.println("ALERT: ready");
-      }
-      break;
+        case ALERT_COOLDOWN:
+        led(confirmed && (now - stateStart) < CONFIRM_LED_MS);   // solid, then off
+        if (now - stateStart >= cooldownLen) {
+            led(false);
+            state = ALERT_IDLE;
+            Serial.println("ALERT: ready");
+        }
+        break;
   }
 }

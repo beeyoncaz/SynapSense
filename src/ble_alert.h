@@ -11,8 +11,4 @@ void bleInit(const char *name);
 // ts = millis() timestamp, conf = 0-100, batt = 0-100 or 0xFF if unknown
 void sendEvent(uint32_t ts, uint8_t conf, uint8_t batt, uint8_t type);
 
-// Update the standard Battery Service (0-100)
-void bleSetBattery(uint8_t pct);
-
-// True if a phone is currently connected
-bool bleConnected();
+// Update the standard Batt
