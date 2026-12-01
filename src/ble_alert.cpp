@@ -1,7 +1,6 @@
 #include "ble_alert.h"
 #include <bluefruit.h>
 
-// Custom 128-bit UUIDs (same as in the test sketch)
 static const uint8_t SVC_UUID[16] = {0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88,
                                      0x99,0xAA,0xBB,0xCC,0xDD,0xEE,0xF0,0x01};
 static const uint8_t EVT_UUID[16] = {0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88,
@@ -9,24 +8,50 @@ static const uint8_t EVT_UUID[16] = {0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88,
 
 static BLEService synapSvc(SVC_UUID);
 static BLECharacteristic evtChar(EVT_UUID);
+static BLEBas blebas;                 // standard Battery Service
 static uint8_t seqNum = 0;
 
+static void connect_cb(uint16_t conn_handle) {
+  (void) conn_handle;
+  Serial.println("BLE connected");
+}
+
+static void disconnect_cb(uint16_t conn_handle, uint8_t reason) {
+  (void) conn_handle;
+  Serial.print("BLE disconnected, reason 0x");
+  Serial.println(reason, HEX);
+}
+
 void bleInit(const char *name) {
+  Bluefruit.autoConnLed(false);       // keep the LED free for seizure alerts
   Bluefruit.begin();
-  Bluefruit.setTxPower(0);
+  Bluefruit.setTxPower(0);            // lower = less power, shorter range
   Bluefruit.setName(name);
 
+  Bluefruit.Periph.setConnectCallback(connect_cb);
+  Bluefruit.Periph.setDisconnectCallback(disconnect_cb);
+
+  // Standard battery service (phone shows it automatically)
+  blebas.begin();
+  blebas.write(100);
+
+  // Our custom event service
   synapSvc.begin();
   evtChar.setProperties(CHR_PROPS_NOTIFY | CHR_PROPS_READ);
   evtChar.setPermission(SECMODE_OPEN, SECMODE_NO_ACCESS);
   evtChar.setFixedLen(8);
   evtChar.begin();
 
+  // Advertising
   Bluefruit.Advertising.addFlags(BLE_GAP_ADV_FLAGS_LE_ONLY_GENERAL_DISC_MODE);
+  Bluefruit.Advertising.addTxPower();
   Bluefruit.Advertising.addService(synapSvc);
   Bluefruit.ScanResponse.addName();
   Bluefruit.Advertising.restartOnDisconnect(true);
-  Bluefruit.Advertising.start(0);
+  // Units of 0.625 ms: fast phase 100 ms, slow phase 1 s. Tune for power.
+  Bluefruit.Advertising.setInterval(160, 1600);
+  Bluefruit.Advertising.setFastTimeout(30);   // seconds in the fast phase
+  Bluefruit.Advertising.start(0);             // 0 = advertise forever
 }
 
 void sendEvent(uint32_t ts, uint8_t conf, uint8_t batt, uint8_t type) {
@@ -36,8 +61,15 @@ void sendEvent(uint32_t ts, uint8_t conf, uint8_t batt, uint8_t type) {
   pkt[5] = batt;
   pkt[6] = type;
   pkt[7] = seqNum++;
-  evtChar.write(pkt, 8);                              // latest value readable
-  if (Bluefruit.connected()) evtChar.notify(pkt, 8);  // push to the phone
+
+  evtChar.write(pkt, 8);                      // latest value always readable
+  if (Bluefruit.connected() && evtChar.notifyEnabled()) {
+    evtChar.notify(pkt, 8);                   // push only if phone subscribed
+  }
+}
+
+void bleSetBattery(uint8_t pct) {
+  blebas.write(pct);
 }
 
 bool bleConnected() {
