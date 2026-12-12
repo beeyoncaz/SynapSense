@@ -1,7 +1,7 @@
 #include "alert.h"
 #include "ble_alert.h"
 
-// Pick the LED: red if available
+// Pick the LED: red if the core defines it, else the built-in LED
 #ifndef ALERT_LED
   #ifdef LED_RED
     #define ALERT_LED LED_RED
@@ -10,209 +10,81 @@
   #endif
 #endif
 
-// ---------- Timing ----------
-#define CANCEL_WINDOW_MS    5000
-#define CONFIRM_LED_MS      2000
-#define COOLDOWN_MS        30000
-#define CANCEL_COOLDOWN_MS  5000
+// Timing (tune these)
+#define CANCEL_WINDOW_MS    5000    // LED blinks; wearer may cancel
+#define CONFIRM_LED_MS      2000    // solid LED after the event is sent
+#define COOLDOWN_MS        30000    // ignore new triggers after an event
+#define CANCEL_COOLDOWN_MS  5000    // short pause after a cancel
 
-// ---------- Alert state ----------
 static AlertState state = ALERT_IDLE;
-
 static uint32_t stateStart = 0;
 static uint32_t cooldownLen = COOLDOWN_MS;
-
 static bool confirmed = false;
-
 static uint8_t pendingConf = 0;
 static uint8_t battery = 0xFF;
 
+static void led(bool on) { digitalWrite(ALERT_LED, on ? LOW : HIGH); } // active LOW
+
 static volatile bool cancelRequested = false;
-
-
-// =============== LED CONTROL ===============
-
-static void led(bool on) {
-
-  // LED is active LOW
-  digitalWrite(ALERT_LED, on ? LOW : HIGH);
-}
-
-
-// =============== REQUEST CANCELLATION ===============
-
-void alertRequestCancel() {
-
-  cancelRequested = true;
-}
-
-
-// =============== INITIALIZATION ===============
+void alertRequestCancel() { cancelRequested = true; }
 
 void alertInit() {
-
-  pinMode(ALERT_LED, OUTPUT);
-
-  led(false);
-
-  // Connect Bluetooth cancellation to alert system
-  bleSetCancelCallback(alertRequestCancel);
+    pinMode(ALERT_LED, OUTPUT);
+    led(false);
+    bleSetCancelCallback(alertRequestCancel);
 }
 
-
-// =============== BATTERY UPDATE ===============
-
-void alertSetBattery(uint8_t pct) {
-
-  battery = pct;
-}
-
-
-// =============== CURRENT STATE ===============
-
-AlertState alertState() {
-
-  return state;
-}
-
-
-// =============== TRIGGER ALERT ===============
+void alertSetBattery(uint8_t pct) { battery = pct; }
+AlertState alertState() { return state; }
 
 void alertTrigger(uint8_t conf) {
-
-  // Only trigger if alert system is idle
-  if (state != ALERT_IDLE) return;
-
+  if (state != ALERT_IDLE) return;          // hysteresis: one event at a time
   pendingConf = conf;
-
-  confirmed = false;
-
   state = ALERT_ACTIVE;
-
   stateStart = millis();
-
-  // Inform phone that cancellation window is open
-  bleSetStatus("Cancel within 5s");
-
-  Serial.println(
-    "ALERT: active (cancel window open)"
-  );
+  Serial.println("ALERT: active (cancel window open)");
 }
 
-
-// =============== CANCEL ALERT ===============
-
 void alertCancel() {
-
-  // Cancellation only works during active window
   if (state != ALERT_ACTIVE) return;
-
-  // Reject cancellation after the window expires
-  if (millis() - stateStart >= CANCEL_WINDOW_MS) {
-    return;
-  }
-
-  // Turn off red LED
   led(false);
-
   confirmed = false;
-
   state = ALERT_COOLDOWN;
-
   cooldownLen = CANCEL_COOLDOWN_MS;
-
   stateStart = millis();
-
-  // Confirm successful cancellation to phone
-  bleSetStatus("Alert cancelled");
-
   Serial.println("ALERT: cancelled");
 }
 
-
-// =============== UPDATE ALERT STATE ===============
-
 void alertUpdate() {
+    if (cancelRequested) {
+        cancelRequested = false;
+        alertCancel();        // does nothing unless we are in the ACTIVE state
+    }
+    uint32_t now = millis();
 
-  // Process cancellation request
-  if (cancelRequested) {
+    switch (state) {
+        case ALERT_IDLE:
+        break;
 
-    cancelRequested = false;
+        case ALERT_ACTIVE:
+        led(((now - stateStart) / 100) % 2 == 0);        // fast blink
+        if (now - stateStart >= CANCEL_WINDOW_MS) {       // not cancelled: confirm
+            sendEvent(now, pendingConf, battery, EVT_SEIZURE);
+            Serial.println("ALERT: event sent");
+            confirmed = true;
+            state = ALERT_COOLDOWN;
+            cooldownLen = COOLDOWN_MS;
+            stateStart = now;
+        }
+        break;
 
-    alertCancel();
-  }
-
-  uint32_t now = millis();
-
-  switch (state) {
-
-    // ---------- Normal operation ----------
-
-    case ALERT_IDLE:
-
-      break;
-
-
-    // ---------- Cancellation window ----------
-
-    case ALERT_ACTIVE:
-
-      // Fast red LED blinking
-      led(
-        ((now - stateStart) / 100) % 2 == 0
-      );
-
-      // Cancellation window expired
-      if (now - stateStart >= CANCEL_WINDOW_MS) {
-
-        // Send confirmed classifier event
-        sendEvent(
-          now,
-          pendingConf,
-          battery,
-          EVT_SEIZURE
-        );
-
-        Serial.println("ALERT: event sent");
-
-        confirmed = true;
-
-        state = ALERT_COOLDOWN;
-
-        cooldownLen = COOLDOWN_MS;
-
-        stateStart = now;
-      }
-
-      break;
-
-
-    // ---------- Cooldown ----------
-
-    case ALERT_COOLDOWN:
-
-      // Solid red LED for 2 seconds
-      // after an uncancelled alert
-      led(
-        confirmed &&
-        (now - stateStart) < CONFIRM_LED_MS
-      );
-
-      // Cooldown finished
-      if (now - stateStart >= cooldownLen) {
-
-        led(false);
-
-        confirmed = false;
-
-        state = ALERT_IDLE;
-
-        // Clear previous Bluetooth message
-        bleSetStatus("No alert");
-
-        Serial.println("ALERT: ready");
-      }
-
-      break;
+        case ALERT_COOLDOWN:
+        led(confirmed && (now - stateStart) < CONFIRM_LED_MS);   // solid, then off
+        if (now - stateStart >= cooldownLen) {
+            led(false);
+            state = ALERT_IDLE;
+            Serial.println("ALERT: ready");
+        }
+        break;
   }
 }
