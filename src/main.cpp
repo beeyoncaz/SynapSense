@@ -28,13 +28,12 @@ LSM6DS3 imu(I2C_MODE, 0x6A); // IMU at address 0x6A
 float ax[WINDOW_SIZE], ay[WINDOW_SIZE], az[WINDOW_SIZE];
 float gx[WINDOW_SIZE], gy[WINDOW_SIZE], gz[WINDOW_SIZE];
 
-float accF[WINDOW_SIZE];
 float gyroMag[WINDOW_SIZE];
 
 int idx = 0;
 bool windowFull = false;
 
-float filtered = 1.0;
+float fx = 0, fy = 0, fz = 1;   // filter memory (x, y, z)
 unsigned long sampleCount = 0;
 
 // ---------- FFT ----------
@@ -153,43 +152,68 @@ void setup() {
 
 void runDetector() {
 
-  // 1) Average = gravity
-  float mean = 0, gyroAvg = 0;
+  // 1) Average of each axis = gravity
+  float mx = 0, my = 0, mz = 0, gyroAvg = 0;
 
   for (int i = 0; i < WINDOW_SIZE; i++) {
-    mean += accF[i];
+    mx += ax[i];
+    my += ay[i];
+    mz += az[i];
     gyroAvg += gyroMag[i];
   }
 
-  mean /= WINDOW_SIZE;
+  mx /= WINDOW_SIZE;
+  my /= WINDOW_SIZE;
+  mz /= WINDOW_SIZE;
   gyroAvg /= WINDOW_SIZE;
 
-  // 2) How strong is the shaking
-  float sumSq = 0;
+  // 2) How much each axis shakes (gravity removed)
+  float vx = 0, vy = 0, vz = 0;
+
+  for (int i = 0; i < WINDOW_SIZE; i++) {
+    vx += (ax[i] - mx) * (ax[i] - mx);
+    vy += (ay[i] - my) * (ay[i] - my);
+    vz += (az[i] - mz) * (az[i] - mz);
+  }
+
+  vx /= WINDOW_SIZE;
+  vy /= WINDOW_SIZE;
+  vz /= WINDOW_SIZE;
+
+  float energy = sqrt(vx + vy + vz);   // total shaking, any direction
+
+  // Pick the axis that shakes the most
+  float *axis = ax;
+  float mean = mx;
+
+  if (vy > vx && vy >= vz) {
+    axis = ay;
+    mean = my;
+  }
+  else if (vz > vx && vz > vy) {
+    axis = az;
+    mean = mz;
+  }
+
+  // Peak-to-peak on that axis
   float minV = 100;
   float maxV = -100;
 
   for (int i = 0; i < WINDOW_SIZE; i++) {
-
-    float x = accF[i] - mean;
-
-    sumSq += x * x;
-
-    if (x < minV) minV = x;
-    if (x > maxV) maxV = x;
+    if (axis[i] < minV) minV = axis[i];
+    if (axis[i] > maxV) maxV = axis[i];
   }
 
-  float energy = sqrt(sumSq / WINDOW_SIZE);
   float p2p = maxV - minV;
 
-  // 3) FFT on newest 128 samples
+  // 3) FFT on newest 128 samples of that axis
   for (int i = 0; i < FFT_SAMPLES; i++) {
 
     int k =
       (idx - FFT_SAMPLES + i + WINDOW_SIZE)
       % WINDOW_SIZE;
 
-    vReal[i] = accF[k] - mean;
+    vReal[i] = axis[k] - mean;
     vImag[i] = 0;
   }
 
@@ -284,38 +308,36 @@ void loop() {
   sampleFlag = false;
 
   // ---- ACQUISITION: read IMU ----
-  ax[idx] = imu.readFloatAccelX();
-  ay[idx] = imu.readFloatAccelY();
-  az[idx] = imu.readFloatAccelZ();
+  float rx = imu.readFloatAccelX();
+  float ry = imu.readFloatAccelY();
+  float rz = imu.readFloatAccelZ();
 
   gx[idx] = imu.readFloatGyroX();
   gy[idx] = imu.readFloatGyroY();
   gz[idx] = imu.readFloatGyroZ();
 
   // ---- FILTERING ----
-  // Total strength (direction doesn't matter)
-  float accMag = sqrt(
-    ax[idx]*ax[idx] +
-    ay[idx]*ay[idx] +
-    az[idx]*az[idx]
-  );
+  // Low-pass filter on each axis (~8 Hz cutoff)
+  fx = 0.5 * fx + 0.5 * rx;
+  fy = 0.5 * fy + 0.5 * ry;
+  fz = 0.5 * fz + 0.5 * rz;
 
+  ax[idx] = fx;
+  ay[idx] = fy;
+  az[idx] = fz;
+
+  // Total rotation (direction doesn't matter)
   gyroMag[idx] = sqrt(
     gx[idx]*gx[idx] +
     gy[idx]*gy[idx] +
     gz[idx]*gz[idx]
   );
 
-  // Low-pass filter on acceleration magnitude
-  filtered = 0.5 * filtered + 0.5 * accMag;
-
-  accF[idx] = filtered;
+  // Total acceleration, for Teleplot only
+  float accMag = sqrt(rx*rx + ry*ry + rz*rz);
 
   Serial.print(">accMag:");
   Serial.println(accMag);
-
-  Serial.print(">accF:");
-  Serial.println(filtered);
 
   // Wrap around
   idx = (idx + 1) % WINDOW_SIZE;
