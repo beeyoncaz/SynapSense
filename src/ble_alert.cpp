@@ -52,8 +52,10 @@ void bleInit(const char *name) {
   synapSvc.begin();
   evtChar.setProperties(CHR_PROPS_NOTIFY | CHR_PROPS_READ);
   evtChar.setPermission(SECMODE_OPEN, SECMODE_NO_ACCESS);
-  evtChar.setFixedLen(8);
+  evtChar.setMaxLen(20);                      // text message, up to 20 characters
+  evtChar.setUserDescriptor("Seizure alert"); // label shown in nRF Connect
   evtChar.begin();
+
 
   cancelChar.setProperties(CHR_PROPS_WRITE | CHR_PROPS_WRITE_WO_RESP);
   cancelChar.setPermission(SECMODE_NO_ACCESS, SECMODE_OPEN);  // no read, open write
@@ -74,16 +76,21 @@ void bleInit(const char *name) {
 }
 
 void sendEvent(uint32_t ts, uint8_t conf, uint8_t batt, uint8_t type) {
-  uint8_t pkt[8];
-  memcpy(pkt, &ts, 4);
-  pkt[4] = conf;
-  pkt[5] = batt;
-  pkt[6] = type;
-  pkt[7] = seqNum++;
+  (void) ts;
+  char msg[21];                               // max 20 characters + end
 
-  evtChar.write(pkt, 8);                      // latest value always readable
+  if (type == EVT_SEIZURE) {
+    if (batt <= 100) snprintf(msg, sizeof(msg), "SEIZURE %u%% bat%u%%", conf, batt);
+    else             snprintf(msg, sizeof(msg), "SEIZURE %u%% bat?", conf);
+  } else {
+    if (batt <= 100) snprintf(msg, sizeof(msg), "FAULT bat%u%%", batt);
+    else             snprintf(msg, sizeof(msg), "FAULT bat?");
+  }
+  seqNum++;
+
+  evtChar.write(msg);                         // latest value always readable
   if (Bluefruit.connected() && evtChar.notifyEnabled()) {
-    evtChar.notify(pkt, 8);                   // push only if phone subscribed
+    evtChar.notify(msg);                      // push only if phone subscribed
   }
 }
 

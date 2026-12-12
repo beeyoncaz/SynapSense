@@ -128,7 +128,7 @@ void setup() {
   Serial.begin(115200);
 
   alertInit();
-  bleInit("SynapSense");
+  bleInit("Ahmad");
 
   if (imu.begin() != 0) {
     while (1) {
