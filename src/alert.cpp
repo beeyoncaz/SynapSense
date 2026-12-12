@@ -14,7 +14,7 @@
 #define CANCEL_WINDOW_MS    5000    // LED blinks; wearer may cancel
 #define CONFIRM_LED_MS      2000    // solid LED after the event is sent
 #define COOLDOWN_MS        30000    // ignore new triggers after an event
-#define CANCEL_COOLDOWN_MS  5000    // short pause after a cancel
+#define CANCEL_COOLDOWN_MS  15000    // short pause after a cancel
 
 static AlertState state = ALERT_IDLE;
 static uint32_t stateStart = 0;

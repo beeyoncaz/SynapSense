@@ -14,7 +14,12 @@ static void (*cancelCb)() = nullptr;
 static void cancel_write_cb(uint16_t conn_hdl, BLECharacteristic *chr,
                             uint8_t *data, uint16_t len) {
   (void) conn_hdl; (void) chr;
-  if (len >= 1 && data[0] == 0x01 && cancelCb) cancelCb();
+  if (len < 1 || !cancelCb) return;
+
+  // Accept hex 01, or text starting with c/C (e.g. "CANCEL", "cancel", "c")
+  if (data[0] == 0x01 || data[0] == 'c' || data[0] == 'C') {
+    cancelCb();
+  }
 }
 
 void bleSetCancelCallback(void (*cb)()) { cancelCb = cb; }
@@ -59,7 +64,8 @@ void bleInit(const char *name) {
 
   cancelChar.setProperties(CHR_PROPS_WRITE | CHR_PROPS_WRITE_WO_RESP);
   cancelChar.setPermission(SECMODE_NO_ACCESS, SECMODE_OPEN);  // no read, open write
-  cancelChar.setFixedLen(1);
+  cancelChar.setMaxLen(20);                   // allow text like "CANCEL"
+  cancelChar.setUserDescriptor("Cancel alert");
   cancelChar.setWriteCallback(cancel_write_cb);
   cancelChar.begin();
 
