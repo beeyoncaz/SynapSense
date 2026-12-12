@@ -4,7 +4,7 @@
 #define EVT_SEIZURE 1
 #define EVT_FAULT   2
 
-// Initialize Bluetooth
+// Initialize Bluetooth and begin advertising
 void bleInit(const char *name);
 
 // Send readable event message
@@ -15,10 +15,13 @@ void sendEvent(
   uint8_t type
 );
 
-// Update battery percentage
+// Update readable alert status
+void bleSetStatus(const char *msg);
+
+// Update standard battery service
 void bleSetBattery(uint8_t pct);
 
-// Check Bluetooth connection
+// Check whether a phone is connected
 bool bleConnected();
 
 // Run callback when phone sends "CANCEL"

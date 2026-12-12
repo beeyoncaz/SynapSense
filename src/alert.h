@@ -1,12 +1,30 @@
 #pragma once
 #include <Arduino.h>
 
-enum AlertState { ALERT_IDLE, ALERT_ACTIVE, ALERT_COOLDOWN };
+// Alert state machine
+enum AlertState {
+  ALERT_IDLE,
+  ALERT_ACTIVE,
+  ALERT_COOLDOWN
+};
 
-void alertInit();                    // call once in setup()
-void alertTrigger(uint8_t conf);     // detector calls this when it fires
-void alertCancel();                  // wearer cancels during the cancel window
-void alertUpdate();                  // call every loop(), never blocks
-void alertSetBattery(uint8_t pct);   // 0-100, or 0xFF if unknown
-void alertRequestCancel();   // safe to call from the BLE callback
+// Initialize alert system
+void alertInit();
+
+// Update alert state machine
+void alertUpdate();
+
+// Trigger a suspected seizure alert
+void alertTrigger(uint8_t conf);
+
+// Cancel an active alert
+void alertCancel();
+
+// Request cancellation from button or Bluetooth
+void alertRequestCancel();
+
+// Update battery percentage
+void alertSetBattery(uint8_t pct);
+
+// Return current alert state
 AlertState alertState();

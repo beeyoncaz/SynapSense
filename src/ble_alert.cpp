@@ -158,6 +158,40 @@ void bleInit(const char *name) {
 }
 
 
+// =============== UPDATE ALERT STATUS ===============
+
+void bleSetStatus(const char *msg) {
+
+  if (msg == nullptr) return;
+
+  uint16_t len = strlen(msg);
+
+  // Keep within BLE characteristic limit
+  if (len > 20) {
+    len = 20;
+  }
+
+  // Store latest readable status
+  evtChar.write(
+    (const uint8_t*)msg,
+    len
+  );
+
+  // Notify connected and subscribed phone
+  if (Bluefruit.connected() &&
+      evtChar.notifyEnabled()) {
+
+    evtChar.notify(
+      (const uint8_t*)msg,
+      len
+    );
+  }
+
+  Serial.print("BLE status: ");
+  Serial.println(msg);
+}
+
+
 // =============== SEND READABLE EVENT ===============
 
 void sendEvent(
@@ -188,6 +222,7 @@ void sendEvent(
 
     // Keep 100% confidence within 20 bytes
     if (conf == 100) {
+
       snprintf(
         msg,
         sizeof(msg),
@@ -212,26 +247,8 @@ void sendEvent(
     );
   }
 
-  uint16_t len = strlen(msg);
-
-  // Store latest readable message
-  evtChar.write(
-    (const uint8_t*)msg,
-    len
-  );
-
-  // Notify connected and subscribed phone
-  if (Bluefruit.connected() &&
-      evtChar.notifyEnabled()) {
-
-    evtChar.notify(
-      (const uint8_t*)msg,
-      len
-    );
-  }
-
-  Serial.print("BLE event: ");
-  Serial.println(msg);
+  // Store and transmit the event
+  bleSetStatus(msg);
 }
 
 
