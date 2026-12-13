@@ -11,8 +11,7 @@ static const uint8_t CANCEL_UUID[16] = {0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88,
 static BLECharacteristic cancelChar(CANCEL_UUID);
 static void (*cancelCb)() = nullptr;
 
-static void cancel_write_cb(uint16_t conn_hdl, BLECharacteristic *chr,
-                            uint8_t *data, uint16_t len) {
+static void cancel_write_cb(uint16_t conn_hdl, BLECharacteristic *chr, uint8_t *data, uint16_t len) {
   (void) conn_hdl; (void) chr;
   if (len < 1 || !cancelCb) return;
 
@@ -26,7 +25,7 @@ void bleSetCancelCallback(void (*cb)()) { cancelCb = cb; }
 
 static BLEService synapSvc(SVC_UUID);
 static BLECharacteristic evtChar(EVT_UUID);
-static BLEBas blebas;                 // standard Battery Service
+static BLEBas blebas; // standard Battery Service
 static uint8_t seqNum = 0;
 
 static void connect_cb(uint16_t conn_handle) {
@@ -41,9 +40,9 @@ static void disconnect_cb(uint16_t conn_handle, uint8_t reason) {
 }
 
 void bleInit(const char *name) {
-  Bluefruit.autoConnLed(false);       // keep the LED free for seizure alerts
+  Bluefruit.autoConnLed(false); // keep the LED free for seizure alerts
   Bluefruit.begin();
-  Bluefruit.setTxPower(0);            // lower = less power, shorter range
+  Bluefruit.setTxPower(0); // lower = less power, shorter range
   Bluefruit.setName(name);
 
   Bluefruit.Periph.setConnectCallback(connect_cb);

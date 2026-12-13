@@ -1,8 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
-#define EVT_SEIZURE 1   // suspected seizure
-#define EVT_FAULT   2   // device or sensor fault
+#define EVT_SEIZURE 1  // suspected seizure
+#define EVT_FAULT   2  // device or sensor fault
 
 // Start BLE and begin advertising under the given name (e.g. "SynapSense-B")
 void bleInit(const char *name);
